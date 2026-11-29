@@ -58,6 +58,12 @@
 //!   time, and the same handful of rules (sizes, names, traits) repeat forever.
 //!   SeekFrom takes one parameter start or end from where to start the cursor in the file
 //!   using that we can read and write in the file exact buffer self.file.seek(SeekFrom::Start()) and self.file.seek(SeekFrom::End())
+//! 
+//! Situation                                                      Use
+//! I/O, parsing user input, anything the OS decides               ?
+//! Invariant proven by construction (fixed-size slice → array)    .unwrap() / .expect("why it can't fail")
+//! Tests, prototypes, main()                                      .unwrap() / .expect()
+//! 
 
 use crate::io::SeekFrom;
 use std::collections::HashMap;
@@ -161,15 +167,17 @@ impl Store for FileStore {
 impl FileStore {
     // private write into file function
     fn write_record(&mut self, r: Record) -> std::io::Result<()> {
+        let buf:Vec<u8> = Vec::with_capacity(HEADER_SIZE + r.key.len() + r.value.len());
         let key_len = r.key.len();
         let value_len = r.value.len();
         let tombstone = &[r.tombstone];
-        self.file.write_all(&key_len.to_be_bytes())?;
-        self.file.write_all(&value_len.to_be_bytes())?;
-        self.file.write_all(&r.timestamp.to_be_bytes())?;
-        self.file.write_all(tombstone)?;
-        self.file.write_all(&r.key)?;
-        self.file.write_all(&r.value)?  ;
+        buf.extend_from_slice(&key_len.to_be_bytes());
+        buf.extend_from_slice(&value_len.to_be_bytes());
+        buf.extend_from_slice(&r.timestamp.to_be_bytes());
+        buf.extend_from_slice(tombstone);
+        buf.extend_from_slice(&r.key);
+        buf.extend_from_slice(&r.value);
+        self.file.write_all(&buf)?;
         Ok(())
     }
 
