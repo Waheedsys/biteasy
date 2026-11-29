@@ -164,12 +164,12 @@ impl FileStore {
         let key_len = r.key.len();
         let value_len = r.value.len();
         let tombstone = &[r.tombstone];
-        self.file.write_all(&key_len.to_be_bytes());
-        self.file.write_all(&value_len.to_be_bytes());
-        self.file.write_all(&r.timestamp.to_be_bytes());
-        self.file.write_all(tombstone);
-        self.file.write_all(&r.key);
-        self.file.write_all(&r.value);
+        self.file.write_all(&key_len.to_be_bytes())?;
+        self.file.write_all(&value_len.to_be_bytes())?;
+        self.file.write_all(&r.timestamp.to_be_bytes())?;
+        self.file.write_all(tombstone)?;
+        self.file.write_all(&r.key)?;
+        self.file.write_all(&r.value)?  ;
         Ok(())
     }
 
