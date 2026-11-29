@@ -163,7 +163,7 @@ impl FileStore {
     fn write_record(&mut self, r: Record) -> std::io::Result<()> {
         let key_len = r.key.len();
         let value_len = r.value.len();
-        let tombstone = &[0u8];
+        let tombstone = &[r.tombstone];
         self.file.write_all(&key_len.to_be_bytes());
         self.file.write_all(&value_len.to_be_bytes());
         self.file.write_all(&r.timestamp.to_be_bytes());
@@ -181,6 +181,7 @@ impl FileStore {
             let (rec, next_offset) = Self::read_record(content, offset);
             if rec.tombstone == 1 {
                 m.remove(&rec.key);
+                offset = next_offset;
             } else {
                 let value_start = next_offset - rec.value.len();
                 m.insert(
