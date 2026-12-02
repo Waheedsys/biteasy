@@ -121,7 +121,6 @@ impl Store for FileStore {
     }
 
     fn put(&mut self, key: &[u8], value: &[u8]) -> io::Result<()> {
-        let start = self.file.seek(SeekFrom::End(0))?;
         let record = Record {
             key: key.to_vec(),
             value: value.to_vec(),
@@ -167,7 +166,7 @@ impl Store for FileStore {
 impl FileStore {
     // private write into file function
     fn write_record(&mut self, r: Record) -> std::io::Result<()> {
-        let buf:Vec<u8> = Vec::with_capacity(HEADER_SIZE + r.key.len() + r.value.len());
+        let mut buf:Vec<u8> = Vec::with_capacity(HEADER_SIZE + r.key.len() + r.value.len());
         let key_len = r.key.len();
         let value_len = r.value.len();
         let tombstone = &[r.tombstone];
@@ -239,4 +238,18 @@ fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+#[cfg(test)]
+mod tests{
+    use std::vec;
+
+use super::*;
+    #[test]
+    fn test_storage(){
+        let path = "test_db.txt";
+        let mut store = FileStore::open(path).unwrap();
+        store.put(&[1, 2, 3], &[3, 4, 5]).unwrap();
+        assert_eq!(store.get(&[1, 2, 3]).unwrap(), Some([3, 4, 5].to_vec()));
+    }
+
 }
