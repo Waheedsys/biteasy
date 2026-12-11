@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRC Checksums — Interactive Explainer</title>
+<style>
+  :root{
+    --bg:#0e1117; --panel:#161a23; --panel2:#1d2230; --text:#e7eaf2; --muted:#98a2b6;
+    --line:#272d3c; --accent:#5eead4; --accent2:#818cf8; --good:#34d399; --bad:#f87171;
+    --warn:#fbbf24; --code:#0a0d13; --on-text:#0b0d12; --btn:#4f46e5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f5f7fb; --panel:#ffffff; --panel2:#eef1f8; --text:#101828; --muted:#5d6678;
+      --line:#dfe4ee; --accent:#0d9488; --accent2:#4f46e5; --good:#059669; --bad:#dc2626;
+      --warn:#b45309; --code:#0f172a; --on-text:#ffffff; --btn:#4f46e5;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  code,.mono{font-family:var(--mono)}
+  .hero{
+    padding:64px 24px 44px; text-align:center; border-bottom:1px solid var(--line);
+    background:radial-gradient(700px 260px at 50% 0%, rgba(129,140,248,.16), transparent 70%);
+  }
+  .kicker{
+    font:600 11px/1 var(--mono); letter-spacing:.18em; text-transform:uppercase;
+    color:var(--accent); margin-bottom:14px;
+  }
+  .hero h1{
+    margin:0 0 12px; font-size:clamp(2rem,5vw,3.2rem); letter-spacing:-.02em; line-height:1.05;
+    background:linear-gradient(100deg, var(--accent), var(--accent2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .lede{max-width:620px; margin:0 auto; color:var(--muted); font-size:1.05rem}
+  main{max-width:980px; margin:0 auto; padding:8px 24px 80px}
+  section{
+    margin:44px 0; padding:28px; background:var(--panel);
+    border:1px solid var(--line); border-radius:18px;
+    box-shadow:0 1px 0 rgba(255,255,255,.02) inset;
+  }
+  .sec-head{display:flex; align-items:baseline; gap:12px; margin-bottom:6px}
+  .num{
+    font:700 11px/1 var(--mono); color:var(--on-text); background:var(--accent);
+    padding:5px 7px; border-radius:6px; flex:none;
+  }
+  h2{margin:0; font-size:1.35rem; letter-spacing:-.01em}
+  h3{margin:26px 0 8px; font-size:1.02rem}
+  p{margin:8px 0}
+  .muted{color:var(--muted)}
+  .small{font-size:.88rem}
+  code.inline{background:var(--panel2); border:1px solid var(--line); padding:1px 6px; border-radius:6px; font-size:.88em}
+  .big-crc{
+    display:inline-block; margin-top:6px; padding:10px 18px; border-radius:12px;
+    background:var(--code); border:1px solid var(--line);
+    font:700 1.5rem/1 var(--mono); color:var(--accent); letter-spacing:.05em;
+  }
+  .input-row{display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; align-items:center}
+  input[type=text]{
+    font:16px/1.4 var(--mono); color:var(--text); background:var(--panel2);
+    border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:240px; flex:1 1 260px;
+  }
+  input[type=text]:focus{outline:2px solid var(--accent2); outline-offset:1px}
+  button{
+    font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line);
+    padding:9px 15px; border-radius:10px; cursor:pointer; transition:border-color .15s, transform .15s, background .15s;
+  }
+  button:hover:not(:disabled){border-color:var(--accent); transform:translateY(-1px)}
+  button:active:not(:disabled){transform:none}
+  button:disabled{cursor:default; opacity:.85}
+  button.primary{background:var(--btn); border-color:var(--btn); color:#fff; font-weight:600}
+  button.primary:hover:not(:disabled){filter:brightness(1.1); border-color:var(--btn)}
+  button.ghost{background:transparent}
+  .hint{font-size:.82rem; color:var(--muted); margin-top:8px}
+
+  /* ---- bit grids ---- */
+  .fields{display:flex; flex-wrap:wrap; gap:18px; margin-top:16px}
+  .field{display:flex; flex-direction:column; gap:7px}
+  .field .label{
+    font:600 10px/1 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+  }
+  .field.crc .label{color:var(--accent2)}
+  .bytes{display:flex; gap:5px; flex-wrap:wrap}
+  .byte{display:inline-flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:8px; background:var(--panel2)}
+  .bit{
+    width:22px; height:26px; display:grid; place-items:center; border-radius:4px;
+    font:12px/1 var(--mono); background:var(--code); color:#a7b8d0;
+    cursor:pointer; user-select:none; transition:background .12s, color .12s, transform .12s;
+  }
+  .bit.on{background:var(--accent); color:var(--on-text); font-weight:700}
+  .bit:hover{transform:translateY(-1px); box-shadow:0 0 0 1px var(--accent2)}
+  .static .bit{cursor:default}
+  .static .bit:hover{transform:none; box-shadow:none}
+  .static .bit.on{background:var(--accent2); color:#fff}
+
+  /* ---- seal / stats ---- */
+  .seal{
+    display:flex; flex-wrap:wrap; gap:16px 24px; align-items:center; margin-top:20px;
+    padding:14px 16px; border-radius:12px; border:1px solid var(--line); background:var(--panel2);
+  }
+  .seal.ok{border-color:var(--good)}
+  .seal.bad{border-color:var(--bad)}
+  .pill{
+    font:700 10px/1 var(--mono); letter-spacing:.12em; padding:5px 8px; border-radius:6px;
+  }
+  .pill.ok{background:var(--good); color:var(--on-text)}
+  .pill.bad{background:var(--bad); color:#fff}
+  .stats{font:12px/1.7 var(--mono); color:var(--muted)}
+  .stats b{color:var(--text)}
+
+  /* ---- anatomy ---- */
+  .anatomy{display:flex; flex-wrap:wrap; gap:6px; margin-top:14px}
+  .ab{
+    padding:9px 11px; border-radius:8px; border:1px solid var(--line); background:var(--panel2);
+    font:12px/1.2 var(--mono); text-align:center; flex:1 1 auto; min-width:64px;
+  }
+  .ab em{display:block; font-style:normal; font-size:9px; color:var(--muted); margin-top:3px; letter-spacing:.06em}
+  .ab.crc{border-color:var(--accent2); color:var(--accent2)}
+  .ab.key{border-color:var(--accent)}
+  .ab.val{border-color:var(--good)}
+  .ab.flag{border-color:var(--warn)}
+
+  /* ---- division animation ---- */
+  .divgrid{display:grid; gap:3px; margin-top:16px; overflow-x:auto; padding-bottom:4px}
+  .cell{
+    width:26px; height:30px; display:grid; place-items:center; border-radius:4px;
+    background:var(--code); color:#cfe0f5; font:13px/1 var(--mono);
+  }
+  .cell.zero{color:#6b7a91}
+  .cell.window{background:rgba(129,140,248,.28)}
+  .cell.hl{box-shadow:0 0 0 2px var(--accent2) inset}
+  .cell.rem{background:rgba(52,211,153,.30); box-shadow:0 0 0 1px var(--good) inset; color:#eafff5}
+  .cell.gen{background:transparent; color:var(--accent2); box-shadow:0 0 0 1px var(--accent2) inset}
+  .divcaption{margin-top:14px; font-size:.95rem; min-height:3.2em}
+  .divprogress{font:12px/1 var(--mono); color:var(--muted); margin-top:6px}
+  .btnrow{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px}
+
+  /* ---- biteasy sim ---- */
+  .filemap{display:flex; gap:6px; margin-top:16px; flex-wrap:wrap}
+  .fmap{
+    flex:1 1 80px; padding:9px 8px; border-radius:8px; text-align:center;
+    font:12px/1.3 var(--mono); border:1px solid var(--line); background:var(--panel2);
+  }
+  .fmap.good{border-color:var(--good); background:rgba(52,211,153,.12)}
+  .fmap.bad{border-color:var(--bad); background:rgba(248,113,113,.12)}
+  .reclist{display:flex; flex-direction:column; gap:8px; margin-top:16px}
+  .rec{
+    display:grid; grid-template-columns:44px 1fr auto; gap:12px; align-items:center;
+    padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--panel2);
+    font-size:.94rem;
+  }
+  .rec.good{border-left:4px solid var(--good)}
+  .rec.bad{border-left:4px solid var(--bad)}
+  .banner{margin-top:16px; padding:13px 16px; border-radius:10px; border:1px solid var(--line); font-size:.94rem}
+  .banner.ok{background:rgba(52,211,153,.09); border-color:var(--good)}
+  .banner.warn{background:rgba(251,191,36,.09); border-color:var(--warn)}
+  .banner.bad{background:rgba(248,113,113,.09); border-color:var(--bad)}
+
+  /* ---- quiz ---- */
+  .q{margin-top:22px; padding-top:18px; border-top:1px solid var(--line)}
+  .q:first-of-type{border-top:none; padding-top:6px}
+  .q > p{margin:0 0 10px; font-weight:600}
+  .answers{display:flex; flex-direction:column; gap:8px}
+  .answer{text-align:left; padding:10px 13px; font-size:.95rem}
+  .answer.correct{border-color:var(--good); background:rgba(52,211,153,.14)}
+  .answer.wrong{border-color:var(--bad); background:rgba(248,113,113,.14)}
+  .explain{margin-top:10px; font-size:.9rem; color:var(--muted); display:none}
+  .explain.show{display:block}
+  footer{text-align:center; padding:34px 24px 60px; color:var(--muted); font-size:.85rem; border-top:1px solid var(--line)}
+  @media (max-width:560px){
+    section{padding:20px}
+    .bit{width:18px; height:23px; font-size:11px}
+    .cell{width:22px; height:27px; font-size:12px}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="kicker">interactive explainer</div>
+  <h1>CRC Checksums</h1>
+  <p class="lede">A tiny fingerprint that tells you when bytes went bad. Type, flip bits, and watch the checksum react — no libraries, works offline.</p>
+</header>
+
+<main>
+
+  <!-- 1 -->
+  <section id="idea">
+    <div class="sec-head"><span class="num">01</span><h2>The big idea</h2></div>
+    <p>A CRC is a small number computed from a chunk of data. Store it next to the data, recompute it on read, and compare. Same number → data intact. Different → something got corrupted.</p>
+    <p class="muted small">Type anything in the box. The fingerprint below is a real CRC-32, computed in this page.</p>
+
+    <div class="input-row">
+      <input type="text" id="textInput" value="hello biteasy" spellcheck="false" aria-label="text to fingerprint">
+    </div>
+    <div class="big-crc" id="textCrc">—</div>
+    <div class="fields static" style="margin-top:14px">
+      <div class="field">
+        <div class="label">32 fingerprint bits</div>
+        <div class="bytes" id="textBits"></div>
+      </div>
+    </div>
+    <p class="hint">Change one letter → almost half of these 32 bits flip. That avalanche is what makes CRC good at catching damage.</p>
+  </section>
+
+  <!-- 2 -->
+  <section id="record">
+    <div class="sec-head"><span class="num">02</span><h2>Where it lives in a record</h2></div>
+    <p>Your store writes records like this. The CRC goes in front, covering everything after it:</p>
+    <div class="anatomy">
+      <span class="ab crc">CRC-32<em>4 B</em></span>
+      <span class="ab">key_len<em>2 B*</em></span>
+      <span class="ab">value_len<em>2 B*</em></span>
+      <span class="ab">timestamp<em>4 B</em></span>
+      <span class="ab flag">tomb<em>1 B</em></span>
+      <span class="ab key">key<em>6 B</em></span>
+      <span class="ab val">value<em>5 B</em></span>
+    </div>
+    <p class="hint">* simplified: your Rust store uses 8-byte lengths. They're shortened here so the bit grid stays clickable.</p>
+    <p>Why checksum the header too? If only the value were covered, a corrupted <code class="inline">key_len</code> would silently misalign every byte after it — the reader would happily return garbage. Coverage = CRC field + all header fields + key + value.</p>
+  </section>
+
+  <!-- 3 -->
+  <section id="flip">
+    <div class="sec-head"><span class="num">03</span><h2>Bit-flip playground</h2></div>
+    <p>This is one real record: key <code class="inline">user:1</code>, value <code class="inline">alice</code>. <b>Click any bit</b> to flip it — it's like a cosmic ray hitting your disk. Watch the seal.</p>
+
+    <div class="fields" id="flipGroups"></div>
+
+    <div class="seal" id="flipSeal"></div>
+    <div class="stats" id="flipStats"></div>
+
+    <div class="btnrow">
+      <button class="primary" id="flipReset">Reset all bits</button>
+      <button id="flipRandom">Flip a random bit</button>
+    </div>
+    <p class="hint">Try this: flip one data bit, note how many CRC bits changed, then flip the same bit back. The seal recovers because the CRC is a pure function of the data.</p>
+  </section>
+
+  <!-- 4 -->
+  <section id="how">
+    <div class="sec-head"><span class="num">04</span><h2>How the checksum is computed</h2></div>
+    <p>CRC treats the message as one long binary number and does polynomial long division — XOR instead of subtraction. The remainder is the checksum. This toy uses an 8-bit message and the generator <code class="inline">1011</code> (x³ + x + 1), so the remainder is 3 bits.</p>
+
+    <div class="input-row">
+      <input type="text" id="divMsgInput" value="10110011" spellcheck="false" aria-label="binary message" style="max-width:260px">
+      <button id="divApply">Apply message</button>
+    </div>
+
+    <div class="divgrid" id="divGrid"></div>
+    <div class="divcaption" id="divCaption"></div>
+    <div class="divprogress" id="divProgress"></div>
+
+    <div class="btnrow">
+      <button id="divPrev">◀ Back</button>
+      <button class="primary" id="divNext">Next step ▶</button>
+      <button id="divPlay">Play</button>
+      <button class="ghost" id="divReset">Reset</button>
+    </div>
+    <p class="hint">The window slides right, XORing the generator wherever the leading bit is 1. When you run out of message bits, whatever remains is the checksum. Real CRC-32 does the same thing with a 33-bit generator and 8 bits at a time.</p>
+  </section>
+
+  <!-- 5 -->
+  <section id="biteasy">
+    <div class="sec-head"><span class="num">05</span><h2>CRC inside biteasy</h2></div>
+    <p>An append-only log with three records. Corrupt a byte and watch how a real store should react — a bad <b>last</b> record is a torn write; a bad <b>middle</b> record is real damage.</p>
+
+    <div class="filemap" id="simMap"></div>
+    <div class="stats" id="simSize"></div>
+    <div class="reclist" id="simList"></div>
+    <div class="banner" id="simBanner"></div>
+
+    <div class="btnrow">
+      <button id="simLast">Corrupt a byte in the LAST record</button>
+      <button id="simMid">Corrupt a byte in the MIDDLE record</button>
+      <button class="primary" id="simReset">Reset file</button>
+    </div>
+    <p class="hint">This is exactly the crash-recovery rule for a bitcask-style store: on open, verify records as you scan; if the tail fails, truncate to the last good offset and continue. If the middle fails, return an error.</p>
+  </section>
+
+  <!-- 6 -->
+  <section id="quiz">
+    <div class="sec-head"><span class="num">06</span><h2>Check yourself</h2></div>
+    <p class="muted small">Four quick questions. Pick an answer to see why.</p>
+    <div id="quizRoot"></div>
+  </section>
+
+</main>
+
+<footer>
+  Single-file interactive explainer · buy it easy.
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- CRC-32 (standard, reflected) ---------------- */
+  var CRC_TABLE = (function(){
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++){
+      var c = n;
+      for (var k = 0; k < 8; k++){
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes){
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++){
+      c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function hex32(n){
+    return (n >>> 0).toString(16).padStart(8, "0").toUpperCase();
+  }
+
+  /* ---------------- byte helpers ---------------- */
+  function u16(b, o){ return (b[o] << 8) | b[o+1]; }
+  function u32(b, o){
+    return (((b[o] << 24) >>> 0) + (b[o+1] << 16) + (b[o+2] << 8) + b[o+3]) >>> 0;
+  }
+  function u32bytes(n){
+    return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  }
+  var enc = new TextEncoder();
+  var dec = new TextDecoder();
+
+  function popcount(n){
+    var x = n >>> 0, c = 0;
+    while (x){ c += x & 1; x >>>= 1; }
+    return c;
+  }
+
+  /* ================================================================
+     SECTION 1 — live CRC of typed text
+     ================================================================ */
+  var textInput = document.getElementById("textInput");
+  var textCrcEl = document.getElementById("textCrc");
+  var textBitsEl = document.getElementById("textBits");
+
+  function renderText(){
+    var bytes = enc.encode(textInput.value);
+    var c = crc32(bytes);
+    textCrcEl.textContent = "0x" + hex32(c);
+    textBitsEl.innerHTML = "";
+    for (var i = 31; i >= 0; i--){
+      var b = (c >>> i) & 1;
+      var s = document.createElement("span");
+      s.className = "bit" + (b ? " on" : "");
+      s.textContent = b;
+      textBitsEl.appendChild(s);
+    }
+  }
+  textInput.addEventListener("input", renderText);
+  renderText();
+
+  /* ================================================================
+     SECTION 3 — bit-flip playground
+     ================================================================ */
+  var demoKey = enc.encode("user:1");
+  var demoVal = enc.encode("alice");
+
+  var demoPayload = [
+    (demoKey.length >> 8) & 255, demoKey.length & 255,
+    (demoVal.length >> 8) & 255, demoVal.length & 255
+  ]
+    .concat(u32bytes(1700000000))       // timestamp
+    .concat([0])                         // tombstone
+    .concat(Array.from(demoKey))
+    .concat(Array.from(demoVal));
+
+  var origCrc = crc32(demoPayload);
+  var origBytes = u32bytes(origCrc).concat(demoPayload);
+  var curBytes = origBytes.slice();
+
+  var GROUPS = [
+    { name: "CRC-32",       start: 0,  len: 4, cls: "crc" },
+    { name: "key_len",      start: 4,  len: 2 },
+    { name: "value_len",    start: 6,  len: 2 },
+    { name: "timestamp",    start: 8,  len: 4 },
+    { name: "tombstone",    start: 12, len: 1 },
+    { name: "key \"user:1\"", start: 13, len: 6 },
+    { name: "value \"alice\"", start: 19, len: 5 }
+  ];
+
+  var flipGroups = document.getElementById("flipGroups");
+  var flipSeal = document.getElementById("flipSeal");
+  var flipStats = document.getElementById("flipStats");
+
+  function diffBits(a, b){
+    var n = 0;
+    for (var i = 0; i < a.length; i++) n += popcount((a[i] ^ b[i]) & 255);
+    return n;
+  }
+
+  function renderFlip(){
+    flipGroups.innerHTML = "";
+
+    GROUPS.forEach(function(g){
+      var field = document.createElement("div");
+      field.className = "field " + (g.cls || "");
+
+      var label = document.createElement("div");
+      label.className = "label";
+      label.textContent = g.name;
+      field.appendChild(label);
+
+      var bytesEl = document.createElement("div");
+      bytesEl.className = "bytes";
+
+      for (var bi = g.start; bi < g.start + g.len; bi++){
+        var byteEl = document.createElement("div");
+        byteEl.className = "byte";
+
+        for (var bit = 7; bit >= 0; bit--){
+          var idx = bi * 8 + bit;
+          var v = (curBytes[bi] >> bit) & 1;
+          var cell = document.createElement("span");
+          cell.className = "bit" + (v ? " on" : "");
+          cell.textContent = v;
+          cell.title = "byte " + bi + ", bit " + bit;
+          (function(byteIndex, bitIndex){
+            cell.addEventListener("click", function(){
+              curBytes[byteIndex] ^= (1 << bitIndex);
+              renderFlip();
+            });
+          })(bi, bit);
+          byteEl.appendChild(cell);
+        }
+        bytesEl.appendChild(byteEl);
+      }
+
+      field.appendChild(bytesEl);
+      flipGroups.appendChild(field);
+    });
+
+    var stored = u32(curBytes, 0);
+    var computed = crc32(curBytes.slice(4));
+    var ok = stored === computed;
+
+    flipSeal.className = "seal " + (ok ? "ok" : "bad");
+    if (ok){
+      flipSeal.innerHTML =
+        '<span class="pill ok">INTACT</span>' +
+        '<span>stored CRC <code>0x' + hex32(stored) + '</code> matches the computed CRC.</span>';
+    } else {
+      flipSeal.innerHTML =
+        '<span class="pill bad">CORRUPTED</span>' +
+        '<span>stored <code>0x' + hex32(stored) + '</code> &ne; computed <code>0x' + hex32(computed) + '</code></span>';
+    }
+
+    var flipped = diffBits(curBytes, origBytes);
+    var crcDelta = popcount(stored ^ computed);
+    flipStats.innerHTML =
+      "bits changed from original: <b>" + flipped + "</b> &nbsp;·&nbsp; " +
+      "stored vs computed CRC differ in <b>" + crcDelta + " / 32</b> bits";
+  }
+
+  document.getElementById("flipReset").addEventListener("click", function(){
+    curBytes = origBytes.slice();
+    renderFlip();
+  });
+
+  document.getElementById("flipRandom").addEventListener("click", function(){
+    var bi = Math.floor(Math.random() * curBytes.length);
+    var bit = Math.floor(Math.random() * 8);
+    curBytes[bi] ^= (1 << bit);
+    renderFlip();
+  });
+
+  renderFlip();
+
+  /* ================================================================
+     SECTION 4 — GF(2) long-division stepper
+     ================================================================ */
+  var divMsg = "10110011";
+  var divGen = "1011";
+  var divState = null;
+  var divTimer = null;
+
+  var divGrid = document.getElementById("divGrid");
+  var divCaption = document.getElementById("divCaption");
+  var divProgress = document.getElementById("divProgress");
+  var divMsgInput = document.getElementById("divMsgInput");
+
+  function bitsOf(str){
+    var out = [];
+    for (var i = 0; i < str.length; i++){
+      if (str[i] === "0" || str[i] === "1") out.push(Number(str[i]));
+    }
+    return out;
+  }
+
+  function stopPlay(){
+    if (divTimer){ clearInterval(divTimer); divTimer = null; }
+    document.getElementById("divPlay").textContent = "Play";
+  }
+
+  function buildDiv(){
+    stopPlay();
+    var msg = bitsOf(divMsg);
+    var gen = bitsOf(divGen);
+    if (!msg.length || !gen.length || gen[0] !== 1) return;
+
+    var deg = gen.length - 1;
+    var dividend = msg.concat(new Array(deg).fill(0));
+    var arr = dividend.slice();
+    var steps = [];
+
+    for (var i = 0; i < msg.length; i++){
+      if (arr[i] === 1){
+        var before = arr.slice();
+        for (var j = 0; j < gen.length; j++) arr[i + j] ^= gen[j];
+        steps.push({ pos: i, before: before, after: arr.slice() });
+      }
+    }
+
+    divState = {
+      msg: msg, gen: gen, deg: deg, dividend: dividend,
+      steps: steps, final: arr, remainder: arr.slice(arr.length - deg), s: 0
+    };
+    renderDiv();
+  }
+
+  function renderDiv(){
+    var st = divState;
+    if (!st) return;
+
+    var done = st.s >= st.steps.length;
+    var base = done ? st.final : st.steps[st.s].before;
+    var width = base.length;
+
+    divGrid.style.gridTemplateColumns = "repeat(" + width + ", 26px)";
+    divGrid.innerHTML = "";
+
+    for (var i = 0; i < width; i++){
+      var d = document.createElement("div");
+      d.className = "cell" + (base[i] === 0 ? " zero" : "");
+      d.textContent = base[i];
+
+      if (!done){
+        var pos = st.steps[st.s].pos;
+        if (i >= pos && i < pos + st.gen.length) d.classList.add("window");
+        if (i === pos) d.classList.add("hl");
+      } else if (i >= width - st.deg){
+        d.classList.add("rem");
+      }
+      divGrid.appendChild(d);
+    }
+
+    if (!done){
+      var p = st.steps[st.s].pos;
+      for (var k = 0; k < width; k++){
+        var g = document.createElement("div");
+        if (k >= p && k < p + st.gen.length){
+          g.className = "cell gen";
+          g.textContent = st.gen[k - p];
+        } else {
+          g.className = "cell";
+          g.style.visibility = "hidden";
+        }
+        divGrid.appendChild(g);
+      }
+      divCaption.innerHTML =
+        "Step " + (st.s + 1) + " of " + st.steps.length +
+        ": leading <b>1</b> at position " + p + " → XOR the generator into bits " +
+        p + "–" + (p + st.gen.length - 1) + ".";
+      divProgress.textContent = "Step " + (st.s + 1) + " / " + st.steps.length;
+    } else {
+      divCaption.innerHTML =
+        "Done. The leading bits are cleared, and the last <b>" + st.deg + "</b> bits are the remainder: " +
+        "<code class=\"inline\">" + st.remainder.join("") + "</code> — that's the checksum " +
+        "(a CRC-" + st.deg + " in this toy).";
+      divProgress.textContent = "Done — remainder " + st.remainder.join("");
+    }
+  }
+
+  document.getElementById("divNext").addEventListener("click", function(){
+    if (!divState) return;
+    if (divState.s < divState.steps.length){
+      divState.s++;
+      renderDiv();
+    }
+  });
+
+  document.getElementById("divPrev").addEventListener("click", function(){
+    if (!divState) return;
+    if (divState.s > 0){
+      divState.s--;
+      renderDiv();
+    }
+  });
+
+  document.getElementById("divReset").addEventListener("click", function(){
+    if (!divState) return;
+    divState.s = 0;
+    renderDiv();
+  });
+
+  document.getElementById("divPlay").addEventListener("click", function(){
+    if (!divState) return;
+    if (divTimer){ stopPlay(); return; }
+
+    if (divState.s >= divState.steps.length) divState.s = 0;
+    renderDiv();
+
+    divTimer = setInterval(function(){
+      if (!divState){ stopPlay(); return; }
+      if (divState.s < divState.steps.length){
+        divState.s++;
+        renderDiv();
+      }
+      if (divState.s >= divState.steps.length) stopPlay();
+    }, 850);
+  });
+
+  document.getElementById("divApply").addEventListener("click", function(){
+    var v = divMsgInput.value.replace(/[^01]/g, "").slice(0, 16);
+    if (!v) return;
+    divMsg = v;
+    divMsgInput.value = v;
+    buildDiv();
+  });
+
+  divMsgInput.addEventListener("keydown", function(e){
+    if (e.key === "Enter") document.getElementById("divApply").click();
+  });
+
+  buildDiv();
+
+  /* ================================================================
+     SECTION 5 — biteasy log simulation
+     ================================================================ */
+  function makeRecord(key, value, ts, tomb){
+    var k = enc.encode(key);
+    var v = enc.encode(value);
+    var payload = [
+      (k.length >> 8) & 255, k.length & 255,
+      (v.length >> 8) & 255, v.length & 255
+    ]
+      .concat(u32bytes(ts))
+      .concat([tomb])
+      .concat(Array.from(k))
+      .concat(Array.from(v));
+    var crc = crc32(payload);
+    return u32bytes(crc).concat(payload);
+  }
+
+  var sim = { cleanFile: [], file: [], metas: [] };
+
+  function initSim(){
+    var records = [
+      makeRecord("a", "apple",  1700000000, 0),
+      makeRecord("b", "banana", 1700000060, 0),
+      makeRecord("c", "cherry", 1700000120, 0)
+    ];
+
+    sim.cleanFile = [];
+    sim.metas = [];
+    var off = 0;
+    records.forEach(function(r, i){
+      for (var j = 0; j < r.length; j++) sim.cleanFile.push(r[j]);
+      sim.metas.push({ off: off, total: r.length, index: i });
+      off += r.length;
+    });
+    sim.file = sim.cleanFile.slice();
+    renderSim();
+  }
+
+  function parseLog(bytes){
+    var recs = [];
+    var off = 0;
+
+    while (off < bytes.length){
+      var remaining = bytes.length - off;
+
+      if (remaining < 13){
+        return { recs: recs, error: { off: off, reason: "truncated header", isTail: true } };
+      }
+
+      var kl = u16(bytes, off + 4);
+      var vl = u16(bytes, off + 6);
+      var total = 13 + kl + vl;
+
+      if (off + total > bytes.length){
+        return { recs: recs, error: { off: off, reason: "record runs past EOF", isTail: true } };
+      }
+
+      var stored = u32(bytes, off);
+      var calc = crc32(bytes.slice(off + 4, off + total));
+      var ok = stored === calc;
+
+      var rec = {
+        off: off,
+        total: total,
+        key: dec.decode(bytes.slice(off + 13, off + 13 + kl)),
+        value: dec.decode(bytes.slice(off + 13 + kl, off + total)),
+        stored: stored,
+        calc: calc,
+        ok: ok
+      };
+
+      if (!ok){
+        return { recs: recs, error: {
+          off: off, reason: "CRC mismatch",
+          isTail: (off + total === bytes.length),
+          rec: rec
+        }};
+      }
+
+      recs.push(rec);
+      off += total;
+    }
+
+    return { recs: recs, error: null };
+  }
+
+  var simList = document.getElementById("simList");
+  var simBanner = document.getElementById("simBanner");
+  var simMap = document.getElementById("simMap");
+  var simSize = document.getElementById("simSize");
+
+  function renderSim(){
+    var result = parseLog(sim.file);
+    var recs = result.recs;
+    var error = result.error;
+
+    simList.innerHTML = "";
+    simMap.innerHTML = "";
+
+    recs.forEach(function(r, i){
+      var row = document.createElement("div");
+      row.className = "rec good";
+      row.innerHTML =
+        '<span class="mono">#' + (i + 1) + '</span>' +
+        '<span><b>' + r.key + '</b> = ' + r.value + '</span>' +
+        '<span class="mono muted">off ' + r.off + ' · ' + r.total + ' B · crc ok</span>';
+      simList.appendChild(row);
+
+      var blk = document.createElement("div");
+      blk.className = "fmap good";
+      blk.textContent = "#" + (i + 1) + " " + r.key;
+      blk.title = "offset " + r.off + ", " + r.total + " bytes";
+      simMap.appendChild(blk);
+    });
+
+    if (error){
+      var badRow = document.createElement("div");
+      badRow.className = "rec bad";
+      var label = error.rec
+        ? "<b>" + error.rec.key + "</b> = " + error.rec.value
+        : "partial record";
+      badRow.innerHTML =
+        '<span class="mono">#' + (recs.length + 1) + '</span>' +
+        '<span>' + label + '</span>' +
+        '<span class="mono muted">off ' + error.off + ' · ' + error.reason + '</span>';
+      simList.appendChild(badRow);
+
+      var badBlk = document.createElement("div");
+      badBlk.className = "fmap bad";
+      badBlk.textContent = "#" + (recs.length + 1) + " ✗";
+      simMap.appendChild(badBlk);
+    }
+
+    if (!error){
+      simBanner.className = "banner ok";
+      simBanner.innerHTML =
+        "File intact: <b>" + recs.length + "</b> records verified, index rebuilt.";
+    } else if (error.isTail){
+      simBanner.className = "banner warn";
+      simBanner.innerHTML =
+        "Torn write at the <b>tail</b> (offset " + error.off + "): " + error.reason.toLowerCase() +
+        ". A real store truncates the file to " + error.off + " bytes and keeps the " +
+        recs.length + " good records.";
+    } else {
+      simBanner.className = "banner bad";
+      simBanner.innerHTML =
+        "Damage in the <b>middle</b> of the file (offset " + error.off + "): " + error.reason.toLowerCase() +
+        ". This is not a crash artefact — refuse to open instead of silently dropping data. " +
+        recs.length + " records were readable before the damage.";
+    }
+
+    simSize.textContent = sim.file.length + " bytes on disk";
+  }
+
+  function corruptRecord(index){
+    var m = sim.metas[index];
+    if (!m) return;
+    var at = m.off + m.total - 1;   // last byte of the value
+    sim.file[at] ^= 0x01;
+    renderSim();
+  }
+
+  document.getElementById("simLast").addEventListener("click", function(){ corruptRecord(2); });
+  document.getElementById("simMid").addEventListener("click", function(){ corruptRecord(1); });
+  document.getElementById("simReset").addEventListener("click", function(){
+    sim.file = sim.cleanFile.slice();
+    renderSim();
+  });
+
+  initSim();
+
+  /* ================================================================
+     SECTION 6 — quiz
+     ================================================================ */
+  var QUIZ = [
+    {
+      q: "What is a CRC checksum actually for?",
+      answers: [
+        "Repairing corrupted bytes",
+        "Detecting accidental corruption",
+        "Proving nobody tampered with the file"
+      ],
+      correct: 1,
+      why: "CRC only detects damage. It cannot repair it, and it is easy to forge, so it is not a security tool."
+    },
+    {
+      q: "One bit flips in a stored record. Will CRC-32 catch it?",
+      answers: [
+        "Yes — always",
+        "Only sometimes",
+        "No, CRC is blind to single bits"
+      ],
+      correct: 0,
+      why: "A CRC of degree r detects every burst error up to r bits long, so any single-bit flip is guaranteed to be caught."
+    },
+    {
+      q: "Why is CRC a bad choice to stop an attacker modifying your data?",
+      answers: [
+        "It is too slow",
+        "Its math is linear, so collisions can be built on purpose",
+        "It takes too much space"
+      ],
+      correct: 1,
+      why: "CRC is fast and small, but linear — an attacker can tweak bytes and fix up the CRC. Use SHA-256 or BLAKE3 when you need security."
+    },
+    {
+      q: "After a power cut, the last record fails its CRC. Best move?",
+      answers: [
+        "Refuse to open the file",
+        "Truncate the tail and load the rest",
+        "Ignore the CRC and load it anyway"
+      ],
+      correct: 1,
+      why: "A bad last record is the normal signature of a torn write. Chop it off and keep everything before it. Damage in the middle is different — that you refuse."
+    }
+  ];
+
+  var quizRoot = document.getElementById("quizRoot");
+
+  QUIZ.forEach(function(item, qi){
+    var qDiv = document.createElement("div");
+    qDiv.className = "q";
+
+    var p = document.createElement("p");
+    p.textContent = (qi + 1) + ". " + item.q;
+    qDiv.appendChild(p);
+
+    var answers = document.createElement("div");
+    answers.className = "answers";
+
+    var explain = document.createElement("div");
+    explain.className = "explain";
+
+    var answered = false;
+
+    item.answers.forEach(function(text, ai){
+      var btn = document.createElement("button");
+      btn.className = "answer";
+      btn.textContent = text;
+
+      btn.addEventListener("click", function(){
+        if (answered) return;
+        answered = true;
+
+        var all = answers.querySelectorAll("button");
+        for (var i = 0; i < all.length; i++){
+          all[i].disabled = true;
+          if (i === item.correct) all[i].classList.add("correct");
+        }
+        if (ai !== item.correct) btn.classList.add("wrong");
+
+        explain.classList.add("show");
+        explain.textContent = (ai === item.correct ? "Correct. " : "Not quite. ") + item.why;
+      });
+
+      answers.appendChild(btn);
+    });
+
+    qDiv.appendChild(answers);
+    qDiv.appendChild(explain);
+    quizRoot.appendChild(qDiv);
+  });
+
+})();
+</script>
+</body>
+</html>
